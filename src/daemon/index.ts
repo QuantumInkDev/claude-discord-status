@@ -24,14 +24,6 @@ async function main(): Promise<void> {
   mkdirSync(dirname(pidPath), { recursive: true });
   mkdirSync(dirname(socketPath), { recursive: true });
 
-  // Two SessionStart hooks firing at once used to race into two daemons, both
-  // driving the same Discord app. Bail out if one is already up: the socket is
-  // the authority, since the PID file can name a process that has been recycled.
-  if (await SocketServer.isSocketLive(socketPath)) {
-    console.log('[daemon] Another daemon is already running, exiting');
-    process.exit(0);
-  }
-
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   let pruneInterval: ReturnType<typeof setInterval> | null = null;
 
@@ -119,7 +111,7 @@ async function main(): Promise<void> {
     console.log(`[daemon] Socket server listening on ${socketPath}`);
   } catch (error) {
     if (error instanceof SocketInUseError) {
-      // Lost the race to another daemon between the check above and binding.
+      // Another daemon already owns this socket.
       // It owns the socket and the PID file; leave both alone and step aside.
       console.log('[daemon] Another daemon won the socket, exiting');
       process.exit(0);
@@ -139,6 +131,14 @@ async function main(): Promise<void> {
   // Prune dead/idle sessions every 10 seconds
   // Dead PID check catches sessions where Claude Code exited without firing SessionEnd
   pruneInterval = setInterval(() => {
+    // If our socket disappeared and a replacement acquired it, retire
+    // ourselves. Closing the old Unix listener would unlink its successor.
+    try {
+      const owner = readFileSync(pidPath, 'utf-8').trim();
+      if (/^[1-9]\d*$/.test(owner) && owner !== String(process.pid)) process.exit(0);
+    } catch {
+      // A missing PID file alone does not establish a new owner.
+    }
     stateManager.pruneDeadSessions();
     stateManager.pruneIdleSessions();
   }, 10_000);

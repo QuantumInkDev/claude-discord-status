@@ -10,7 +10,7 @@ metadata:
 
 ## First-Time Setup
 
-1. **Create a Discord Application**
+1. **Create a Discord Application** (optional, a default ID is included)
    - Go to https://discord.com/developers/applications
    - Click "New Application" and name it (e.g., "Claude Code")
    - Copy the **Application ID** (also called Client ID)
@@ -27,7 +27,7 @@ metadata:
      (one fixed location — not `$CLAUDE_PLUGIN_DATA`, which is set only for
      plugin hooks and carries a marketplace suffix). Override with
      `CLAUDE_DISCORD_STATUS_DATA_DIR`.
-   - Set your Discord Application ID:
+   - Project names and elapsed time are shared by default. Omit `discordAppId` to keep the built-in ID. Example for a custom application:
 
 ```json
 {
@@ -41,23 +41,15 @@ metadata:
 }
 ```
 
-4. **Build the Plugin**
-   ```bash
-   cd <plugin-directory>
-   npm install
-   npm run build
-   ```
+4. **Install or update** through the marketplace as shown in the README. The 0.2.0 install ID is `discord-status@claude-discord-status-marketplace`. For upgrades disable the previous plugin ID first. Keep the existing config directory. Build inside the installed version directory with `npm ci --include=dev`, then verify `dist/daemon/index.js` exists. Building a different clone leaves the installed hooks without a daemon.
 
-5. **Install the Plugin**
-   ```
-   /plugin install ./path/to/claude-discord-status
-   ```
+5. **Restart Claude Code** after reviewing file name sharing and any duplicate manual hooks pointing at old cache paths. Never terminate processes based on the PID file alone.
 
 ## Configuration Options
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `discordAppId` | string | `""` | **Required.** Your Discord Application ID |
+| `discordAppId` | string | Built in | Optional custom Discord application ID |
 | `enabled` | boolean | `true` | Enable/disable the plugin |
 | `showProjectName` | boolean | `true` | Show project directory name in status |
 | `showFileName` | boolean | `false` | Include the edited file's base name (off by default) |

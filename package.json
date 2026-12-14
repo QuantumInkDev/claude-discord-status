@@ -1,7 +1,7 @@
 {
   "name": "claude-discord-status",
   "version": "0.2.0",
-  "description": "Discord Rich Presence plugin for Claude Code, Claude Desktop, and Cowork",
+  "description": "Discord Rich Presence for Claude Code in the terminal and Claude Desktop",
   "author": {
     "name": "Justin Garcia",
     "url": "https://github.com/QuantumInkDev"

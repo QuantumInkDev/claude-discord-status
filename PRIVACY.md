@@ -1,50 +1,27 @@
-# Privacy Policy
+# Privacy for Claude Discord Status
 
-**claude-discord-status** — Discord Rich Presence Plugin for Claude Code
+Updated December 13, 2026 for version 0.2.0
 
-**Last Updated**: 2026-04-05
+## What other people can see
 
-## Overview
+When enabled, the plugin sends activity to the Discord desktop app over a local connection. Discord can display the activity to others according to your Discord settings. Check those settings before using it with a private project.
 
-This plugin displays your Claude Code activity as Discord Rich Presence status. It operates entirely on your local machine and does not collect, store, or transmit any personal data to external servers.
+By default, activity includes the app, a general action such as editing or chatting, the project folder name and elapsed time. File names are hidden unless you enable `showFileName`. You can also add up to two buttons with labels and URLs. Choose names and links you are comfortable sharing.
 
-## What Data the Plugin Accesses
+Set `showProjectName` or `showElapsedTime` to false to hide those details. Set `enabled` to false to disable presence updates. The plugin has a built-in application ID and works without a custom configuration file. See [configuration](README.md#configuration).
 
-| Data | Purpose | Where it goes |
-|------|---------|---------------|
-| Project directory name | Displayed as Discord status | Local Discord IPC only |
-| Current action (editing, running, etc.) | Displayed as Discord status | Local Discord IPC only |
-| Session duration | Displayed as elapsed time | Local Discord IPC only |
-| File names (if enabled) | Displayed as Discord status | Local Discord IPC only |
+## What stays local
 
-## What the Plugin Does NOT Do
+Claude Code passes event data to local hook scripts. They extract the session ID, time, process ID, app, project folder, action and, for edits, the base file name when available. They send that metadata to a local background process over a Unix socket or Windows named pipe. Display settings are applied before sending activity to Discord. The startup message to Claude Code includes the project and session ID.
 
-- Does **not** collect or transmit data to any remote server
-- Does **not** read file contents — only file names when the "show file name" option is enabled
-- Does **not** store any data beyond the current session
-- Does **not** require an account or authentication
-- Does **not** use analytics, tracking, or telemetry
+The plugin does not include prompts, file contents, transcripts or command lines in presence updates. It has no analytics service. Discord handles the activity it receives under its [privacy policy](https://discord.com/privacy).
 
-## How It Works
+## Local storage
 
-1. Claude Code hook events trigger local JavaScript scripts
-2. Scripts send status updates to a background daemon via a local Unix socket (or Windows named pipe)
-3. The daemon forwards the status to the Discord desktop app via Discord's local IPC connection
-4. All communication stays on your machine — nothing leaves localhost
+Session state lives in memory while the background process runs. Configuration persists in `config.json`. The default directory is `~/.claude/plugins/data/claude-discord-status/`, overridable with `CLAUDE_DISCORD_STATUS_DATA_DIR`. The process also uses a PID file and a local socket or pipe.
 
-## Data Retention
-
-No data is persisted. Session state exists only in memory while the daemon is running and is discarded when the daemon shuts down (automatically after 5 minutes of inactivity).
-
-## Third-Party Services
-
-The only external integration is **Discord Rich Presence**, which is a local IPC protocol between the plugin daemon and your Discord desktop app. No network requests are made by this plugin.
+Debug logging is off by default. If enabled with `CLAUDE_DISCORD_STATUS_DEBUG=1`, startup diagnostics in `hook-debug.log` can include timestamps, entrypoint, app type, startup state and errors. The log rotates after 256 KiB with one older copy. Logs can remain after a session ends. Earlier versions could log local transcript paths. Upgrading does not erase existing logs, including those in older marketplace-specific directories.
 
 ## Contact
 
-If you have questions about this privacy policy, please open an issue at:
-https://github.com/QuantumInkDev/claude-discord-status/issues
-
-## Changes
-
-Any changes to this privacy policy will be reflected in this file and noted in the repository's release notes.
+For questions, [open an issue](https://github.com/QuantumInkDev/claude-discord-status/issues). Keep private details and raw logs out of public issues.

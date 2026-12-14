@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-13
 **Current Version**: v0.2.0
-**Current Phase**: Maintenance — detection and single-daemon fixes verified against live apps
+**Current Phase**: Release — v0.2.0 GitHub and marketplace update
 
 ## What's Done
 
@@ -26,7 +26,7 @@ Verified the plugin against the apps actually installed here (Claude Desktop
   two directories, two sockets, two daemons on one Discord app, and a
   `config.json` only one of them could read. One fixed directory now, overridable
   with `CLAUDE_DISCORD_STATUS_DATA_DIR`. A second daemon finds the socket live
-  and exits; an alive-but-unreachable daemon is retired by the next SessionStart.
+  and exits; a displaced daemon checks ownership and exits on its next maintenance pass.
 - **PostToolUse payload.** The hook read `input.hook_input.tool_input`; Claude
   sends `tool_input` at the top level, so file names never resolved.
 - **Three config options were dead.** `enabled`, `showFileName` and
@@ -47,7 +47,8 @@ Verified the plugin against the apps actually installed here (Claude Desktop
   configure skill (troubleshooting), CLAUDE.md / AGENTS.md headers.
 
 ## CONTINUE HERE
-- Commit and push v0.2.0 (nothing has been pushed; `main` is behind the working tree)
+- Verify the v0.2.0 tag, GitHub release and installed cache build before updating a running installation.
+- Regression tests cover concurrent binding, preserving ordinary files and avoiding signals to recycled PIDs. All 121 tests passed on Node 20, 22 and 26. Both manifests validate. For 0.1.0 upgrades disable the old plugin ID and install `discord-status@claude-discord-status-marketplace`.
 - Polish for official plugin marketplace submission
 
 ## Known Issues
@@ -55,13 +56,10 @@ Verified the plugin against the apps actually installed here (Claude Desktop
   plugin list under `~/Library/Application Support/Claude/local-agent-mode-sessions/`,
   separate from `~/.claude/plugins`. The Cowork entrypoint mapping is in place but
   unreachable until that changes. Not fixable from inside the plugin.
-- Install still needs `npm install` in the plugin cache dir — Claude Code does not
+- Install still needs `npm ci --include=dev` in the plugin cache dir — Claude Code does not
   reliably run `postinstall`. Shipping a prebuilt `dist/` is the likely fix
   (`dist/` is currently gitignored).
-- Hooks are registered twice on this machine: as a plugin *and* in
-  `~/.claude/settings.json`. Harmless now that both paths share one daemon, but
-  the `settings.json` block is redundant and pins the version-specific cache path
-  `.../claude-discord-status/0.1.0/`, which will break on upgrade.
+- Before switching from 0.1.0, check for manually registered hooks that point at the old version-specific cache path. Avoid duplicate registrations.
 - Discord asset keys have not been re-verified against the Discord application
   this session (would need API credentials).
 

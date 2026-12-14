@@ -1,5 +1,5 @@
 import { connect, createServer, type Server, type Socket } from 'node:net';
-import { unlinkSync, existsSync } from 'node:fs';
+import { unlinkSync, existsSync, lstatSync } from 'node:fs';
 import { platform } from 'node:os';
 import type { HookMessage } from '../shared/types.js';
 
@@ -28,8 +28,6 @@ export class SocketServer {
   private server: Server | null = null;
   private connections = new Set<Socket>();
   private options: SocketServerOptions;
-  /** whether this server ever bound the socket, so stop() only cleans up its own */
-  private hasBound = false;
 
   constructor(options: SocketServerOptions) {
     this.options = options;
@@ -60,83 +58,76 @@ export class SocketServer {
     });
   }
 
-  /**
-   * Start listening for connections.
-   *
-   * @throws {SocketInUseError} if another daemon already owns the socket.
-   * Binding regardless would unlink the live socket and silently hijack it,
-   * leaving two daemons pushing different presence to the same Discord app.
-   */
+  /** Bind first. Checking for a listener before binding leaves a race where
+   * another daemon can acquire the path between the probe and unlink. */
   async start(): Promise<void> {
-    if (await SocketServer.isSocketLive(this.options.socketPath)) {
-      throw new SocketInUseError(this.options.socketPath);
-    }
-
-    // Nothing is listening, so any socket file here is stale — clear it.
-    if (existsSync(this.options.socketPath)) {
-      try {
-        unlinkSync(this.options.socketPath);
-      } catch {
-        // May fail on Windows named pipes — that's ok
-      }
-    }
-
-    return new Promise((resolve, reject) => {
-      this.server = createServer((socket) => {
-        this.handleConnection(socket);
-      });
-
-      this.server.on('error', (error) => {
-        this.options.onError?.(error);
+    const path = this.options.socketPath;
+    const server = createServer((socket) => this.handleConnection(socket));
+    const bind = (): Promise<void> => new Promise((resolve, reject) => {
+      const onError = (error: Error): void => {
+        server.off('listening', onListening);
         reject(error);
-      });
-
-      this.server.listen(this.options.socketPath, () => {
-        this.hasBound = true;
+      };
+      const onListening = (): void => {
+        server.off('error', onError);
         resolve();
-      });
+      };
+      server.once('error', onError);
+      server.once('listening', onListening);
+      server.listen(path);
     });
-  }
-
-  /** Stop the server and close all connections */
-  async stop(): Promise<void> {
-    for (const conn of this.connections) {
-      conn.destroy();
-    }
-    this.connections.clear();
-
-    return new Promise((resolve) => {
-      if (!this.server) {
-        resolve();
-        return;
-      }
-
-      this.server.close(() => {
-        this.removeOwnSocketFile();
-        resolve();
-      });
-    });
-  }
-
-  /**
-   * Remove the socket file this server bound.
-   *
-   * Node unlinks the pipe itself inside `server.close()`, and it does so even
-   * when a newer daemon has taken the path over — which is why two daemons must
-   * never both bind it. `start()` is where that is prevented; this is only a
-   * fallback for the case where Node left the file behind.
-   */
-  private removeOwnSocketFile(): void {
-    if (!this.hasBound) return;
-    this.hasBound = false;
 
     try {
-      if (existsSync(this.options.socketPath)) {
-        unlinkSync(this.options.socketPath);
+      await bind();
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
+      if (platform() === 'win32' || !(await this.removeStaleSocket(path))) {
+        throw new SocketInUseError(path);
       }
-    } catch {
-      // Best effort
+      try {
+        await bind();
+      } catch (retryError) {
+        if ((retryError as NodeJS.ErrnoException).code === 'EADDRINUSE') {
+          throw new SocketInUseError(path);
+        }
+        throw retryError;
+      }
     }
+    this.server = server;
+    server.on('error', (error) => this.options.onError?.(error));
+  }
+
+  /** Only a refused connection to the same Unix socket permits cleanup.
+   * Timeouts, permission errors and non-socket files must be left alone. */
+  private async removeStaleSocket(path: string): Promise<boolean> {
+    const before = lstatSync(path, { throwIfNoEntry: false });
+    if (!before?.isSocket()) return false;
+    const refused = await new Promise<boolean>((resolve) => {
+      const probe = connect(path);
+      const finish = (stale: boolean): void => {
+        probe.destroy();
+        resolve(stale);
+      };
+      probe.once('connect', () => finish(false));
+      probe.once('error', (err: NodeJS.ErrnoException) => finish(err.code === 'ECONNREFUSED'));
+      probe.setTimeout(PROBE_TIMEOUT_MS, () => finish(false));
+    });
+    if (!refused) return false;
+    const current = lstatSync(path, { throwIfNoEntry: false });
+    if (!current?.isSocket() || current.dev !== before.dev || current.ino !== before.ino) return false;
+    unlinkSync(path);
+    return true;
+  }
+
+  async stop(): Promise<void> {
+    for (const conn of this.connections) conn.destroy();
+    this.connections.clear();
+    const server = this.server;
+    if (!server) return;
+    this.server = null;
+    // Node unlinks the bound Unix socket during close. An additional unlink
+    // could destroy a replacement that has already acquired the name.
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 
   private handleConnection(socket: Socket): void {

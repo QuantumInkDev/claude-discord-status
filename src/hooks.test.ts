@@ -197,31 +197,19 @@ describe('daemon reachability', () => {
     expect(messages.find((m) => m.type === 'register')).toBeDefined();
   });
 
-  it('retires a daemon that is alive but no longer reachable', async () => {
-    // A PID file naming a live process, with no socket behind it: exactly the
-    // state Node leaves when a daemon outlives its own socket file. The hook
-    // must not treat that as "daemon already running".
+  it('leaves an unrelated live process alone when a stale PID file points at it', async () => {
     const sleeper = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], {
       stdio: 'ignore',
     });
-    writeFileSync(join(dataDir, 'claude-discord-status.pid'), String(sleeper.pid));
-
-    await new Promise<void>((done) => {
-      server.close(() => done());
-    });
-
-    const exited = new Promise<void>((done) => sleeper.on('exit', () => done()));
-    await runHook('session-start.mjs', { session_id: 'session-1', cwd: '/Users/dev/project' });
-
-    // SIGTERM'd by the hook, rather than left holding stale presence.
-    await expect(
-      Promise.race([
-        exited.then(() => 'exited'),
-        new Promise((done) => setTimeout(() => done('still running'), 2000)),
-      ]),
-    ).resolves.toBe('exited');
-
-    sleeper.kill('SIGKILL');
+    try {
+      writeFileSync(join(dataDir, 'claude-discord-status.pid'), String(sleeper.pid));
+      await new Promise<void>((done) => server.close(() => done()));
+      await runHook('session-start.mjs', { session_id: 'session-1', cwd: '/Users/dev/project' });
+      expect(sleeper.signalCode).toBeNull();
+      expect(sleeper.exitCode).toBeNull();
+    } finally {
+      sleeper.kill();
+    }
   });
 });
 

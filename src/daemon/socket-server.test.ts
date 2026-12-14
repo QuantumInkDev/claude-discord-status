@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SocketServer, SocketInUseError } from './socket-server.js';
@@ -46,9 +47,27 @@ describe('SocketServer single-instance guard', () => {
     expect(await SocketServer.isSocketLive(socketPath)).toBe(true);
   });
 
-  it('takes over a stale socket file left by a crashed daemon', async () => {
-    writeFileSync(socketPath, '');
-    expect(await SocketServer.isSocketLive(socketPath)).toBe(false);
+  it('lets just one of three simultaneous listeners take the socket', async () => {
+    const results = await Promise.allSettled([makeServer().start(), makeServer().start(), makeServer().start()]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    for (const result of results) {
+      if (result.status === 'rejected') expect(result.reason).toBeInstanceOf(SocketInUseError);
+    }
+    expect(await SocketServer.isSocketLive(socketPath)).toBe(true);
+  });
+
+  it('does not remove a regular file at the socket path', async () => {
+    writeFileSync(socketPath, 'keep');
+    await expect(makeServer().start()).rejects.toThrow();
+    expect(statSync(socketPath).isFile()).toBe(true);
+  });
+
+  it('takes over a stale socket left by a crashed daemon', async () => {
+    execFileSync(process.execPath, ['-e',
+      "require('node:net').createServer().listen(process.argv[1], () => process.exit(0))",
+      socketPath,
+    ]);
+    expect(statSync(socketPath).isSocket()).toBe(true);
     await expect(makeServer().start()).resolves.toBeUndefined();
   });
 

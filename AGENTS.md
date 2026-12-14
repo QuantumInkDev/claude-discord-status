@@ -1,12 +1,12 @@
 # claude-discord-status - Development Guidelines
 
 **Last Updated**: December 13, 2026
-**Project Phase**: Maintenance — detection and single-daemon fixes verified against live apps
+**Project Phase**: Release — v0.2.0 GitHub and marketplace update
 **Current Version**: v0.2.0
 
 ## Project Overview
 
-A plugin that shows Claude Code, Claude Desktop and Cowork activity as Discord Rich Presence, visible to friends.
+A plugin showing Claude Code activity from terminal and Desktop sessions as Discord Rich Presence. Cowork does not load these hooks.
 
 ### Code Quality Rules
 

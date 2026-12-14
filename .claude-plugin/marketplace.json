@@ -1,13 +1,14 @@
 {
   "name": "claude-discord-status-marketplace",
+  "metadata": { "description": "Discord Rich Presence for Claude Code by QuantumInkDev" },
   "owner": {
     "name": "Justin Garcia",
     "email": "dev@quantumink.dev"
   },
   "plugins": [
     {
-      "name": "claude-discord-status",
-      "description": "Show your Claude Code, Claude Desktop, or Cowork activity as Discord Rich Presence",
+      "name": "discord-status",
+      "description": "Show Claude Code activity from the terminal or Claude Desktop as Discord Rich Presence",
       "version": "0.2.0",
       "source": {
         "source": "github",
