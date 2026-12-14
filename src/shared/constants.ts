@@ -4,13 +4,6 @@ import { join } from 'node:path';
 /** Default Discord Application ID for the official claude-discord-status plugin */
 export const DEFAULT_DISCORD_APP_ID = '1488323365642047630';
 
-/**
- * Canonical data directory. Uses CLAUDE_PLUGIN_DATA if set by the plugin system,
- * otherwise falls back to ~/.claude/plugins/data/claude-discord-status which is
- * stable across all invocation methods (plugin hooks, settings hooks, manual runs).
- */
-const FALLBACK_DATA_DIR = join(homedir(), '.claude', 'plugins', 'data', 'claude-discord-status');
-
 /** Rate limit: Discord allows 1 presence update per 15 seconds */
 export const DISCORD_RATE_LIMIT_MS = 15_000;
 
@@ -29,21 +22,32 @@ export const PID_FILENAME = 'claude-discord-status.pid';
 /** Config filename */
 export const CONFIG_FILENAME = 'config.json';
 
-/** Get the plugin data directory (set by Claude Code, fallback to ~/.claude/plugins/data/) */
+/**
+ * The plugin's data directory: socket, PID lockfile, config and log.
+ *
+ * Deliberately NOT `CLAUDE_PLUGIN_DATA`. That variable is set only when the
+ * hooks run as plugin hooks, and it carries a marketplace suffix
+ * (`.../claude-discord-status-<marketplace>`), so a plugin registered both as a
+ * plugin and in settings.json resolved two directories — two sockets, two
+ * daemons, two Discord clients, and a config.json only one of them could read.
+ *
+ * Mirrors `hooks/lib/paths.mjs`; the two are checked against each other in
+ * `src/shared/platform.test.ts`.
+ */
 export function getPluginDataDir(): string {
-  return process.env['CLAUDE_PLUGIN_DATA'] ?? FALLBACK_DATA_DIR;
+  const override = process.env['CLAUDE_DISCORD_STATUS_DATA_DIR'];
+  if (override) return override;
+  return join(homedir(), '.claude', 'plugins', 'data', 'claude-discord-status');
 }
 
 /** Get the socket path based on platform */
 export function getSocketPath(): string {
-  const dataDir = getPluginDataDir();
-
   if (platform() === 'win32') {
     // Windows named pipe
     return '\\\\.\\pipe\\claude-discord-status';
   }
 
-  return join(dataDir, SOCKET_FILENAME);
+  return join(getPluginDataDir(), SOCKET_FILENAME);
 }
 
 /** Get the PID file path */

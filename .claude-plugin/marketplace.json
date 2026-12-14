@@ -8,7 +8,7 @@
     {
       "name": "claude-discord-status",
       "description": "Show your Claude Code, Claude Desktop, or Cowork activity as Discord Rich Presence",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "source": {
         "source": "github",
         "repo": "QuantumInkDev/claude-discord-status"

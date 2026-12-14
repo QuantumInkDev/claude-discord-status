@@ -5,6 +5,7 @@
  */
 
 import { sendMessage, readStdin } from './lib/ipc-client.mjs';
+import { detectAppType } from './lib/app-type.mjs';
 
 async function main() {
   const input = await readStdin();
@@ -17,6 +18,7 @@ async function main() {
     payload: {
       action: 'Chatting with Claude',
       actionCategory: 'chatting',
+      appType: detectAppType(),
     },
   });
 }

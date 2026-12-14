@@ -15,6 +15,9 @@ export interface HookMessage {
     action?: string;
     actionCategory?: ActionCategory;
     details?: string;
+    /** Name of the file being edited, kept apart from `action` so the daemon
+     *  can honour `showFileName` instead of leaking it into the action text. */
+    fileName?: string;
     /** PID of the Claude Code process that owns this session */
     ownerPid?: number;
   };
@@ -27,6 +30,8 @@ export interface SessionState {
   project: string;
   action: string;
   actionCategory: ActionCategory;
+  /** Name of the file last edited, shown only when `showFileName` is on */
+  fileName?: string;
   startedAt: number;
   lastUpdatedAt: number;
   /** PID of the Claude Code process — used to detect dead sessions */

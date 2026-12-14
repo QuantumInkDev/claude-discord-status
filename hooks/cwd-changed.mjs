@@ -5,12 +5,14 @@
  */
 
 import { sendMessage, readStdin } from './lib/ipc-client.mjs';
+import { detectAppType } from './lib/app-type.mjs';
+import { extractProjectName } from './lib/presence.mjs';
 
 async function main() {
   const input = await readStdin();
   const sessionId = input.session_id ?? `unknown-${Date.now()}`;
   const cwd = input.cwd ?? process.cwd();
-  const project = cwd.split('/').pop() || cwd.split('\\').pop() || 'Unknown';
+  const project = extractProjectName(cwd);
 
   await sendMessage({
     type: 'update',
@@ -18,6 +20,7 @@ async function main() {
     timestamp: Date.now(),
     payload: {
       project,
+      appType: detectAppType(),
     },
   });
 }

@@ -285,3 +285,104 @@ describe('StateManager', () => {
     expect(stateManager.getSessionCount()).toBe(1);
   });
 });
+
+describe('StateManager config options', () => {
+  function build(config: Partial<PluginConfig>, payload: Partial<HookMessage['payload']> = {}) {
+    const manager = new StateManager(makeConfig(config), () => {});
+    manager.handleMessage(
+      makeMessage({ payload: { ...makeMessage().payload, ...payload } }),
+    );
+    return manager;
+  }
+
+  describe('enabled', () => {
+    it('shows nothing at all when disabled', () => {
+      expect(build({ enabled: false }).buildActivity()).toBeNull();
+    });
+
+    it('shows the session when enabled', () => {
+      expect(build({ enabled: true }).buildActivity()).not.toBeNull();
+    });
+
+    it('stops showing the session when disabled at runtime', () => {
+      const manager = build({ enabled: true });
+      expect(manager.buildActivity()).not.toBeNull();
+
+      manager.updateConfig(makeConfig({ enabled: false }));
+      expect(manager.buildActivity()).toBeNull();
+    });
+  });
+
+  describe('showFileName', () => {
+    const editing = { action: 'Editing a file', actionCategory: 'editing', fileName: 'index.ts' } as const;
+
+    it('keeps the file name out of the activity by default', () => {
+      const activity = build({ showFileName: false }, editing).buildActivity();
+      expect(activity?.details).toBe('Editing a file');
+      expect(activity?.details).not.toContain('index.ts');
+    });
+
+    it('includes the file name when the user asks for it', () => {
+      expect(build({ showFileName: true }, editing).buildActivity()?.details).toBe(
+        'Editing index.ts',
+      );
+    });
+
+    it('falls back to the plain action when no file name was sent', () => {
+      const activity = build(
+        { showFileName: true },
+        { action: 'Editing a file', actionCategory: 'editing' },
+      ).buildActivity();
+      expect(activity?.details).toBe('Editing a file');
+    });
+
+    it('does not apply a stale file name to a non-editing action', () => {
+      const manager = build({ showFileName: true }, editing);
+      manager.handleMessage(
+        makeMessage({
+          type: 'update',
+          payload: { action: 'Running a command', actionCategory: 'running' },
+        }),
+      );
+      expect(manager.buildActivity()?.details).toBe('Running a command');
+    });
+  });
+
+  describe('idleTimeoutSeconds', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('drops a session once its configured idle timeout passes', () => {
+      const manager = build({ idleTimeoutSeconds: 60 });
+      expect(manager.getSessionCount()).toBe(1);
+
+      vi.advanceTimersByTime(30_000);
+      manager.pruneIdleSessions();
+      expect(manager.getSessionCount()).toBe(1);
+
+      vi.advanceTimersByTime(31_000);
+      manager.pruneIdleSessions();
+      expect(manager.getSessionCount()).toBe(0);
+    });
+
+    it('keeps a session alive past the five-minute default when configured longer', () => {
+      const manager = build({ idleTimeoutSeconds: 1800 });
+
+      vi.advanceTimersByTime(10 * 60 * 1000);
+      manager.pruneIdleSessions();
+      expect(manager.getSessionCount()).toBe(1);
+    });
+
+    it('falls back to the default for a nonsensical timeout', () => {
+      const manager = build({ idleTimeoutSeconds: 0 });
+
+      vi.advanceTimersByTime(4 * 60 * 1000);
+      manager.pruneIdleSessions();
+      expect(manager.getSessionCount()).toBe(1);
+
+      vi.advanceTimersByTime(2 * 60 * 1000);
+      manager.pruneIdleSessions();
+      expect(manager.getSessionCount()).toBe(0);
+    });
+  });
+});

@@ -4,21 +4,35 @@
  */
 
 import { connect } from 'node:net';
-import { homedir, platform } from 'node:os';
-import { join } from 'node:path';
+import { getSocketPath } from './paths.mjs';
 
-const SOCKET_FILENAME = 'claude-discord-status.sock';
 const CONNECT_TIMEOUT_MS = 2000;
-const FALLBACK_DATA_DIR = join(homedir(), '.claude', 'plugins', 'data', 'claude-discord-status');
 
-function getSocketPath() {
-  const dataDir = process.env.CLAUDE_PLUGIN_DATA ?? FALLBACK_DATA_DIR;
+/**
+ * Check whether a daemon is actually listening on the socket.
+ *
+ * The PID file is not enough on its own: Node unlinks the socket file inside
+ * `server.close()`, so a daemon can outlive its own socket and then sit there
+ * holding stale presence while every hook quietly fails to reach it.
+ *
+ * @returns {Promise<boolean>}
+ */
+export function isDaemonReachable() {
+  return new Promise((resolve) => {
+    const socket = connect(getSocketPath());
+    let settled = false;
+    const settle = (reachable) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(reachable);
+    };
 
-  if (platform() === 'win32') {
-    return '\\\\.\\pipe\\claude-discord-status';
-  }
-
-  return join(dataDir, SOCKET_FILENAME);
+    socket.setTimeout(CONNECT_TIMEOUT_MS);
+    socket.once('connect', () => settle(true));
+    socket.once('timeout', () => settle(false));
+    socket.once('error', () => settle(false));
+  });
 }
 
 /**

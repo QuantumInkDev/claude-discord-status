@@ -60,10 +60,19 @@ export class StateManager {
     return this.sessions.size > 0;
   }
 
+  /** How long a session may go without updates before it is dropped */
+  private idleTimeoutMs(): number {
+    const seconds = this.config.idleTimeoutSeconds;
+    if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) {
+      return SESSION_IDLE_TIMEOUT_MS;
+    }
+    return seconds * 1000;
+  }
+
   /** Clean up idle sessions that haven't sent updates */
   pruneIdleSessions(): void {
     const now = Date.now();
-    const idleThreshold = now - SESSION_IDLE_TIMEOUT_MS;
+    const idleThreshold = now - this.idleTimeoutMs();
 
     for (const [id, session] of this.sessions) {
       if (session.lastUpdatedAt < idleThreshold) {
@@ -121,6 +130,7 @@ export class StateManager {
       project: message.payload.project ?? 'Unknown Project',
       action: message.payload.action ?? 'Starting session',
       actionCategory: message.payload.actionCategory ?? 'idle',
+      fileName: message.payload.fileName,
       startedAt: message.timestamp,
       lastUpdatedAt: message.timestamp,
       ownerPid: message.payload.ownerPid,
@@ -150,6 +160,9 @@ export class StateManager {
     if (message.payload.appType !== undefined) {
       session.appType = message.payload.appType;
     }
+    if (message.payload.fileName !== undefined) {
+      session.fileName = message.payload.fileName;
+    }
 
     session.lastUpdatedAt = message.timestamp;
     this.scheduleUpdate();
@@ -175,6 +188,9 @@ export class StateManager {
 
   /** Build the Discord activity from the active session */
   buildActivity(): DiscordActivity | null {
+    // `enabled: false` means show nothing at all, not "show something generic".
+    if (!this.config.enabled) return null;
+
     const session = this.getActiveSession();
     if (!session) return null;
 
@@ -182,7 +198,7 @@ export class StateManager {
     const actionAsset = ACTION_ASSETS[session.actionCategory] ?? ACTION_ASSETS['idle']!;
 
     const activity: DiscordActivity = {
-      details: truncate(session.action),
+      details: truncate(this.describeAction(session)),
       largeImageKey: appAsset.largeImageKey,
       largeImageText: appAsset.largeImageText,
       smallImageKey: actionAsset.smallImageKey,
@@ -202,6 +218,17 @@ export class StateManager {
     }
 
     return activity;
+  }
+
+  /**
+   * The action text to show, with the file name folded in only when the user
+   * has opted into it. `showFileName` defaults to off, so by default Discord
+   * sees "Editing a file" and never a path from the user's machine.
+   */
+  private describeAction(session: SessionState): string {
+    if (!this.config.showFileName) return session.action;
+    if (session.actionCategory !== 'editing' || !session.fileName) return session.action;
+    return `Editing ${session.fileName}`;
   }
 
   /** Schedule an activity update, respecting the rate limit */

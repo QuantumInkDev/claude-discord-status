@@ -5,33 +5,54 @@
  */
 
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, mkdirSync, appendFileSync } from 'node:fs';
+import { existsSync, readFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { homedir } from 'node:os';
-import { sendMessage, readStdin } from './lib/ipc-client.mjs';
+import { sendMessage, readStdin, isDaemonReachable } from './lib/ipc-client.mjs';
+import { getPluginDataDir, getPidPath } from './lib/paths.mjs';
+import { detectAppType } from './lib/app-type.mjs';
+import { extractProjectName } from './lib/presence.mjs';
+import { debugLog } from './lib/debug-log.mjs';
 
-const PID_FILENAME = 'claude-discord-status.pid';
-const FALLBACK_DATA_DIR = join(homedir(), '.claude', 'plugins', 'data', 'claude-discord-status');
-
-function getPluginDataDir() {
-  return process.env.CLAUDE_PLUGIN_DATA ?? FALLBACK_DATA_DIR;
-}
-
-function getPidPath() {
-  return join(getPluginDataDir(), PID_FILENAME);
-}
-
-function isDaemonRunning() {
+/** PID of the daemon named by the lockfile, if that process is still alive. */
+function livingDaemonPid() {
   const pidPath = getPidPath();
-  if (!existsSync(pidPath)) return false;
+  if (!existsSync(pidPath)) return null;
 
   try {
     const pid = parseInt(readFileSync(pidPath, 'utf-8').trim(), 10);
+    if (!Number.isInteger(pid)) return null;
     // Check if process is alive (signal 0 doesn't kill, just checks)
     process.kill(pid, 0);
-    return true;
+    return pid;
   } catch {
-    return false;
+    return null;
+  }
+}
+
+/**
+ * Whether a daemon is up and able to receive messages.
+ *
+ * Being alive is not the same as being reachable: a daemon whose socket file
+ * has gone away accepts nothing, so from a hook's point of view it is down.
+ */
+async function isDaemonRunning() {
+  return livingDaemonPid() !== null && (await isDaemonReachable());
+}
+
+/**
+ * Stop a daemon that is alive but unreachable, so a fresh one can take over.
+ * Leaving it running would mean two clients on one Discord app, with the
+ * unreachable one pinning whatever presence it last set.
+ */
+function retireUnreachableDaemon(log) {
+  const pid = livingDaemonPid();
+  if (pid === null) return;
+
+  log(`Daemon ${pid} is alive but unreachable, retiring it`);
+  try {
+    process.kill(pid, 'SIGTERM');
+  } catch {
+    // Already gone, or not ours to signal — spawning anyway is the best we can do.
   }
 }
 
@@ -54,56 +75,48 @@ function spawnDaemon() {
     stdio: 'ignore',
     env: {
       ...process.env,
-      CLAUDE_PLUGIN_DATA: dataDir,
+      CLAUDE_DISCORD_STATUS_DATA_DIR: dataDir,
     },
   });
 
   child.unref();
 }
 
-function detectAppType() {
-  if (process.env.COWORK_SESSION) return 'cowork';
-  if (process.env.CLAUDE_DESKTOP) return 'desktop';
-  return 'code';
-}
-
 async function main() {
-  const logFile = join(getPluginDataDir(), 'hook-debug.log');
-  const log = (msg) => {
-    const line = `[${new Date().toISOString()}] session-start: ${msg}\n`;
-    try { appendFileSync(logFile, line); } catch { /* best effort */ }
-  };
+  const log = (msg) => debugLog('session-start', msg);
+  const appType = detectAppType();
 
   log('Hook fired');
-  log(`CLAUDE_PLUGIN_ROOT=${process.env.CLAUDE_PLUGIN_ROOT ?? 'NOT SET'}`);
-  log(`CLAUDE_PLUGIN_DATA=${process.env.CLAUDE_PLUGIN_DATA ?? 'NOT SET'}`);
+  log(`entrypoint=${process.env.CLAUDE_CODE_ENTRYPOINT ?? 'NOT SET'} appType=${appType}`);
+  log(`CLAUDE_PLUGIN_ROOT=${process.env.CLAUDE_PLUGIN_ROOT ? 'set' : 'NOT SET'}`);
+  log(`CLAUDE_PLUGIN_DATA=${process.env.CLAUDE_PLUGIN_DATA ? 'set' : 'NOT SET'}`);
 
   const input = await readStdin();
-  log(`stdin parsed: ${JSON.stringify(input).slice(0, 200)}`);
 
   // Spawn daemon if not running
-  if (!isDaemonRunning()) {
+  if (await isDaemonRunning()) {
+    log('Daemon already running');
+  } else {
+    retireUnreachableDaemon(log);
     log('Daemon not running, spawning...');
     spawnDaemon();
     // Give daemon a moment to start
     await new Promise((resolve) => setTimeout(resolve, 1500));
-    log(`Daemon running after spawn: ${isDaemonRunning()}`);
-  } else {
-    log('Daemon already running');
+    log(`Daemon running after spawn: ${await isDaemonRunning()}`);
   }
 
   const sessionId = input.session_id ?? `unknown-${Date.now()}`;
   const cwd = input.cwd ?? process.cwd();
-  const project = cwd.split('/').pop() || cwd.split('\\').pop() || 'Unknown';
+  const project = extractProjectName(cwd);
 
-  log(`Sending register: session=${sessionId} project=${project}`);
+  log('Sending register');
 
   await sendMessage({
     type: 'register',
     sessionId,
     timestamp: Date.now(),
     payload: {
-      appType: detectAppType(),
+      appType,
       project,
       action: 'Starting session',
       actionCategory: 'idle',
@@ -118,7 +131,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  const logFile = join(getPluginDataDir(), 'hook-debug.log');
-  try { appendFileSync(logFile, `[${new Date().toISOString()}] session-start ERROR: ${err.message}\n${err.stack}\n`); } catch { /* */ }
+  debugLog('session-start', `ERROR: ${err.message}`);
   console.error(`Discord Rich Presence error: ${err.message}`);
 });

@@ -1,12 +1,12 @@
-# SpellThat - Development Guidelines
+# claude-discord-status - Development Guidelines
 
-**Last Updated**: March 130, 2026
-**Project Phase**: Initial
-**Current Version**: v0.1.0
+**Last Updated**: December 13, 2026
+**Project Phase**: Maintenance — detection and single-daemon fixes verified against live apps
+**Current Version**: v0.2.0
 
 ## Project Overview
 
-A plugin that shows Claude, Cowork, Claude Code user status in Discord and viewable to friends.
+A plugin that shows Claude Code, Claude Desktop and Cowork activity as Discord Rich Presence, visible to friends.
 
 ### Code Quality Rules
 
@@ -30,7 +30,7 @@ A plugin that shows Claude, Cowork, Claude Code user status in Discord and viewa
 2. Review `planning/current-sprint.md` for current phase tasks
 3. Check Claude and Serena Memory for project context
 4. Verify git status and pull latest changes
-5. Check which workspace you're working in (mobile vs web vs packages)
+5. Check which part you're working in (`hooks/` runtime, `src/` daemon, or docs)
 
 ### After Completing Work
 
