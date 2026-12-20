@@ -57,6 +57,12 @@ metadata:
 | `idleTimeoutSeconds` | number | `300` | Seconds before status shows as idle |
 | `buttons` | array | `[]` | Up to 2 clickable buttons (label + url) |
 
+## Applying Changes
+
+The daemon re-reads `config.json` every couple of seconds and applies changes
+without a restart. Invalid JSON or a config that fails validation is ignored and
+the previous settings stay. Only `discordAppId` needs a daemon restart.
+
 ## Troubleshooting
 
 - **Status not showing**: Ensure Discord is running and "Display current activity" is enabled in Discord Settings > Activity Privacy

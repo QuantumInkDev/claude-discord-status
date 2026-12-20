@@ -4,7 +4,13 @@ import { DiscordClient } from './discord-client.js';
 import { SocketServer, SocketInUseError } from './socket-server.js';
 import { StateManager } from './state-manager.js';
 import { loadConfig, validateConfig } from './config.js';
-import { getSocketPath, getPidPath, DAEMON_IDLE_TIMEOUT_MS } from '../shared/constants.js';
+import { ConfigWatcher } from './config-watcher.js';
+import {
+  getSocketPath,
+  getPidPath,
+  getConfigPath,
+  DAEMON_IDLE_TIMEOUT_MS,
+} from '../shared/constants.js';
 
 /** The main daemon process that bridges Claude hooks → Discord Rich Presence */
 async function main(): Promise<void> {
@@ -50,6 +56,19 @@ async function main(): Promise<void> {
     }
   });
 
+  // Apply config.json edits without a restart
+  const configWatcher = new ConfigWatcher({
+    configPath: getConfigPath(),
+    initial: config,
+    onChange: (next) => {
+      console.log('[daemon] Reloaded config.json');
+      stateManager.updateConfig(next);
+    },
+    onWarning: (message) => {
+      console.warn(`[daemon] ${message}`);
+    },
+  });
+
   // Set up socket server
   const socketServer = new SocketServer({
     socketPath,
@@ -81,6 +100,7 @@ async function main(): Promise<void> {
     if (idleTimer) clearTimeout(idleTimer);
     if (pruneInterval) clearInterval(pruneInterval);
 
+    configWatcher.stop();
     stateManager.destroy();
     await discord.clearActivity();
     await socketServer.stop();
@@ -127,6 +147,8 @@ async function main(): Promise<void> {
   writeFileSync(pidPath, String(process.pid), 'utf-8');
 
   await discord.connect();
+
+  configWatcher.start();
 
   // Prune dead/idle sessions every 10 seconds
   // Dead PID check catches sessions where Claude Code exited without firing SessionEnd
