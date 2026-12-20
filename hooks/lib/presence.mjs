@@ -63,3 +63,33 @@ export function mapToolToAction(toolName, toolInput) {
       return { action: 'Working', actionCategory: 'idle' };
   }
 }
+
+/** Shown once Claude has finished its turn and the next move is the user's. */
+export const WAITING_FOR_INPUT = Object.freeze({
+  action: 'Waiting for input',
+  actionCategory: 'idle',
+});
+
+/**
+ * Map a Notification hook's `notification_type` to a waiting status.
+ *
+ * Only the types that mean "Claude is blocked on the user" change presence;
+ * everything else (`auth_success`, unknown or missing types) returns null and
+ * the hook sends nothing. The notification's `message` is never used: it can
+ * name the tool or command waiting for approval.
+ *
+ * @param {unknown} notificationType
+ * @returns {{ action: string, actionCategory: string } | null}
+ */
+export function mapNotificationToAction(notificationType) {
+  switch (notificationType) {
+    case 'permission_prompt':
+      return { action: 'Waiting for approval', actionCategory: 'idle' };
+    case 'elicitation_dialog':
+      return { action: 'Waiting for an answer', actionCategory: 'idle' };
+    case 'idle_prompt':
+      return { ...WAITING_FOR_INPUT };
+    default:
+      return null;
+  }
+}

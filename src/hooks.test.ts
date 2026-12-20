@@ -259,3 +259,74 @@ describe('project name across platforms', () => {
     expect(messages[0]?.payload.project).toBe('my-project');
   });
 });
+
+describe('waiting status', () => {
+  it('shows waiting for input when Claude finishes its turn', async () => {
+    const messages = await runHook('stop.mjs', {
+      session_id: 'session-1',
+      hook_event_name: 'Stop',
+      stop_hook_active: false,
+    });
+
+    expect(messages).toHaveLength(1);
+    expect(messages[0]?.type).toBe('update');
+    expect(messages[0]?.sessionId).toBe('session-1');
+    expect(messages[0]?.payload.action).toBe('Waiting for input');
+    expect(messages[0]?.payload.actionCategory).toBe('idle');
+  });
+
+  it('carries the app type on the stop update', async () => {
+    const messages = await runHook(
+      'stop.mjs',
+      { session_id: 'session-1', hook_event_name: 'Stop' },
+      { CLAUDE_CODE_ENTRYPOINT: 'claude-desktop' },
+    );
+
+    expect(messages[0]?.payload.appType).toBe('desktop');
+  });
+
+  it.each([
+    ['permission_prompt', 'Waiting for approval'],
+    ['elicitation_dialog', 'Waiting for an answer'],
+    ['idle_prompt', 'Waiting for input'],
+  ])('maps a %s notification to %j', async (notificationType, action) => {
+    const messages = await runHook('notification.mjs', {
+      session_id: 'session-1',
+      hook_event_name: 'Notification',
+      notification_type: notificationType,
+      message: 'Claude needs your permission to use Bash',
+    });
+
+    expect(messages).toHaveLength(1);
+    expect(messages[0]?.payload.action).toBe(action);
+    expect(messages[0]?.payload.actionCategory).toBe('idle');
+  });
+
+  it.each([['auth_success'], ['something_new'], [undefined]])(
+    'leaves presence alone for a %s notification',
+    async (notificationType) => {
+      const messages = await runHook('notification.mjs', {
+        session_id: 'session-1',
+        hook_event_name: 'Notification',
+        notification_type: notificationType,
+        message: 'Authenticated',
+      });
+
+      expect(messages).toHaveLength(0);
+    },
+  );
+
+  it('does not forward the notification message', async () => {
+    const messages = await runHook('notification.mjs', {
+      session_id: 'session-1',
+      hook_event_name: 'Notification',
+      notification_type: 'permission_prompt',
+      title: 'Permission needed',
+      message: 'Claude needs your permission to run: rm -rf ~/acme-secret-deal',
+    });
+
+    const sent = JSON.stringify(messages);
+    expect(sent).not.toContain('acme-secret-deal');
+    expect(sent).not.toContain('Permission needed');
+  });
+});

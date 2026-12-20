@@ -10,6 +10,7 @@ Cowork does not currently load this plugin.
 
 - **Which app** you're using (Claude Code or Claude Desktop — see [App detection](#app-detection))
 - **What you're doing** (editing files, running commands, chatting, exploring code)
+- **When Claude is waiting on you** (finished replying, or waiting for a permission prompt)
 - **Project name** and elapsed time
 - **Custom buttons** (optional — link to your GitHub, portfolio, etc.)
 
@@ -101,10 +102,12 @@ Claude Code hooks  ──►  Background daemon  ──►  Discord Rich Presenc
 ```
 
 1. **SessionStart** hook spawns a background daemon (if not already running)
-2. Hook scripts send status updates to the daemon over a Unix socket
-3. The daemon maintains a persistent Discord IPC connection
-4. Most-recently-active session wins when multiple terminals are open
-5. Daemon auto-shuts down after 5 minutes with no active sessions
+2. Hook scripts send status updates to the daemon over a Unix socket (a named pipe on Windows)
+3. **Stop** and **Notification** hooks switch the status to waiting once Claude
+   finishes replying or stops at a permission prompt
+4. The daemon maintains a persistent Discord IPC connection
+5. Most-recently-active session wins when multiple terminals are open
+6. Daemon auto-shuts down after 5 minutes with no active sessions
 
 Everything lives in one fixed directory,
 `~/.claude/plugins/data/claude-discord-status/` — socket, PID lockfile,
@@ -136,7 +139,9 @@ took effect, and the idle timeout was pinned at 300s whatever you set.
 Discord receives, at most:
 
 - a generic action (`Editing a file`, `Running a command`, `Exploring codebase`,
-  `Chatting with Claude`, `Working`)
+  `Chatting with Claude`, `Working`, `Waiting for input`, `Waiting for approval`,
+  `Waiting for an answer`). Notification text is never forwarded, since it can
+  name the tool or command waiting for approval.
 - the name of the current directory, if `showProjectName` is on
 - the base name of the file being edited, if `showFileName` is on (off by default)
 - how long the session has been running, if `showElapsedTime` is on
