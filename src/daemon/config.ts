@@ -13,25 +13,54 @@ const DEFAULT_CONFIG: PluginConfig = {
   buttons: [],
 };
 
-/** Load the plugin config from disk, merging with defaults */
-export function loadConfig(): PluginConfig {
-  const configPath = getConfigPath();
+/** Result of reading the config file, keeping "missing" apart from "broken". */
+export type ConfigReadResult =
+  | { status: 'ok'; config: PluginConfig }
+  | { status: 'missing' }
+  | { status: 'invalid'; error: string };
 
+/**
+ * Read and parse the config file without falling back to defaults.
+ *
+ * The live reloader needs to tell a deleted file (use defaults) from a
+ * half-written or mistyped one (keep the settings already in force). Falling
+ * back to defaults on a parse error would briefly turn `showProjectName` back
+ * on for someone who had switched it off.
+ */
+export function readConfigFile(configPath: string = getConfigPath()): ConfigReadResult {
+  let raw: string;
   try {
-    const raw = readFileSync(configPath, 'utf-8');
-    const parsed: unknown = JSON.parse(raw);
-
-    if (typeof parsed !== 'object' || parsed === null) {
-      return { ...DEFAULT_CONFIG };
-    }
-
-    return {
-      ...DEFAULT_CONFIG,
-      ...(parsed as Partial<PluginConfig>),
-    };
-  } catch {
-    return { ...DEFAULT_CONFIG };
+    raw = readFileSync(configPath, 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { status: 'missing' };
+    const err = error instanceof Error ? error : new Error(String(error));
+    return { status: 'invalid', error: err.message };
   }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    const err = error instanceof Error ? error : new Error(String(error));
+    return { status: 'invalid', error: `not valid JSON: ${err.message}` };
+  }
+
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return { status: 'invalid', error: 'must be a JSON object' };
+  }
+
+  return { status: 'ok', config: { ...DEFAULT_CONFIG, ...(parsed as Partial<PluginConfig>) } };
+}
+
+/** A fresh copy of the default config. */
+export function defaultConfig(): PluginConfig {
+  return { ...DEFAULT_CONFIG, buttons: [...DEFAULT_CONFIG.buttons] };
+}
+
+/** Load the plugin config from disk, merging with defaults */
+export function loadConfig(configPath: string = getConfigPath()): PluginConfig {
+  const result = readConfigFile(configPath);
+  return result.status === 'ok' ? result.config : defaultConfig();
 }
 
 /** Save the plugin config to disk */

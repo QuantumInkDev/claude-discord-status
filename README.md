@@ -50,7 +50,7 @@ The install script builds `dist/daemon/index.js`. If you have disabled install s
 
 ### 3. Check your settings
 
-To hide your project name, create or edit `~/.claude/plugins/data/claude-discord-status/config.json` before restarting Claude Code. A minimal example follows.
+To hide your project name, create or edit `~/.claude/plugins/data/claude-discord-status/config.json`. A running daemon picks up the change within a few seconds. A minimal example follows.
 
 ```json
 { "showProjectName": false }
@@ -126,6 +126,11 @@ The daemon that binds the socket owns it. Other starters exit. If a new daemon r
 | `showElapsedTime` | `true` | Show how long the session has been active |
 | `idleTimeoutSeconds` | `300` | Seconds before marking session as idle |
 | `buttons` | `[]` | Up to 2 clickable buttons with label + url |
+
+Changes to `config.json` take effect within a few seconds, with no restart. A
+file that is not valid JSON or fails validation is ignored and the current
+settings stay in force, so a half-saved edit never briefly turns a privacy
+setting back on. Changing `discordAppId` still needs a daemon restart.
 
 `enabled`, `showFileName` and `idleTimeoutSeconds` were documented but ignored
 before v0.2.0 — `enabled: false` kept publishing presence, `showFileName` never
